@@ -99,7 +99,10 @@ def load_songs(csv_path: str) -> List[Dict]:
     return songs
 
 def score_song(user_prefs: Dict, song: Dict) -> Tuple[float, List[str]]:
-    """Scores one song against user preferences (max 10.0) and returns the total with per-rule reasons."""
+    """Scores one song against user preferences (max 10.75) and returns the total with per-rule reasons."""
+    # EXPERIMENT: energy doubled (2.0 → 4.0), genre halved (2.5 → 1.25)
+    # Original weights: mood=3.5, genre=2.5, energy=2.0, valence=1.5, acousticness=0.5 (max 10.0)
+    # Experimental:     mood=3.5, genre=1.25, energy=4.0, valence=1.5, acousticness=0.5 (max 10.75)
     score = 0.0
     reasons = []
 
@@ -110,15 +113,15 @@ def score_song(user_prefs: Dict, song: Dict) -> Tuple[float, List[str]]:
     else:
         reasons.append(f"mood mismatch: '{song['mood']}' vs '{user_prefs.get('favorite_mood')}' (+0.0)")
 
-    # Genre match — second highest: strong stylistic boundary
+    # Genre match — HALVED: stylistic preference is now a softer signal
     if song.get("genre") == user_prefs.get("favorite_genre"):
-        score += 2.5
-        reasons.append(f"genre match: '{song['genre']}' (+2.5)")
+        score += 1.25
+        reasons.append(f"genre match: '{song['genre']}' (+1.25)")
     else:
         reasons.append(f"genre mismatch: '{song['genre']}' vs '{user_prefs.get('favorite_genre')}' (+0.0)")
 
-    # Energy proximity — widest numeric spread in catalog (0.22–0.97)
-    energy_points = 2.0 * (1 - abs(user_prefs.get("target_energy", 0.5) - song.get("energy", 0.5)))
+    # Energy proximity — DOUBLED: intensity closeness is now the strongest numeric signal
+    energy_points = 4.0 * (1 - abs(user_prefs.get("target_energy", 0.5) - song.get("energy", 0.5)))
     score += energy_points
     reasons.append(f"energy proximity: {song['energy']} vs target {user_prefs.get('target_energy')} (+{energy_points:.2f})")
 

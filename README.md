@@ -99,6 +99,22 @@ Running `python3 src/main.py` with the default `pop / happy` profile produces:
 
 ![Terminal output showing top 5 music recommendations](images/imagelol.png)
 
+### Stress Test — All Profiles
+
+![Profile 1 - High-Energy Pop](images/1.png)
+
+![Profile 2 - Chill Lofi](images/2.png)
+
+![Profile 3 - Deep Intense Rock](images/3.png)
+
+![Profile 4 - Adversarial: High Energy + Sad Mood](images/4.png)
+
+![Profile 5 - Adversarial: Impossible Genre](images/5.png)
+
+![Profile 6 - Adversarial: Dead-Center Neutral](images/6.png)
+
+![Profile 7 - Additional Output](images/7.png)
+
 ---
 
 ## Getting Started
@@ -143,6 +159,31 @@ Use this section to document the experiments you ran. For example:
 - What happened when you changed the weight on genre from 2.0 to 0.5
 - What happened when you added tempo or valence to the score
 - How did your system behave for different types of users
+
+**Weight shift experiment:** Energy doubled (2.0 → 4.0), genre halved (2.5 → 1.25). Metal and pop songs began appearing inside rock and blues profiles because close energy values could compensate for the weaker genre filter. Rankings became less musically coherent. Original weights restored. Conclusion: genre acts as a necessary stylistic fence — weakening it opens the wrong doors.
+
+**Impossible genre test:** Setting `favorite_genre` to "bossa nova" (not in the catalog) showed the system never warns the user their genre preference was silently ignored. Mood match still works, but the user gets jazz with no explanation.
+
+**Adversarial conflict test:** Pairing `mood: sad` with `energy: 0.92` produced a quiet folk song as the top recommendation. The system cannot detect that the user's own preferences contradict each other.
+
+---
+
+## Profile Comparison Reflections
+
+**High-Energy Pop vs Chill Lofi**
+These two profiles live at opposite ends of the catalog. Pop surfaces bright, fast, produced tracks; lofi gravitates toward quiet, acoustic, slow music. Both profiles find a clear #1 and #2 with high scores because the catalog has two solid representatives for each vibe. The system works best when multiple songs share the same genre and mood.
+
+**Chill Lofi vs Deep Intense Rock**
+The lofi profile is well served by the catalog — three songs match "chill" mood and ambient sneaks in at #3 reasonably. For rock/intense, Storm Runner wins at 9.89 but the drop to #3 is a cliff (3.62). Only one song is both rock and intense, so the system has nothing to compete with it. Catalog coverage matters more than weight tuning.
+
+**Deep Intense Rock vs Conflict (High Energy + Sad)**
+Both target high energy but opposite moods. Rock gives a clean result. The conflict profile breaks — Empty Porch Swing wins with energy 0.30 because mood is worth 3.5 points and energy cannot fight it. The system assumes mood and energy are compatible. When they contradict, mood wins and the contradiction is invisible.
+
+**Impossible Genre vs Dead-Center Neutral**
+Both end up recommending Coffee Shop Stories at #1 for different reasons. One has no genre match at all; the other matches on both mood and genre. The shared outcome reveals a catalog monopoly — one jazz/relaxed song captures every relaxed-leaning profile regardless of what the user actually asked for.
+
+**Why does Gym Hero keep showing up for Happy Pop users?**
+Think of the recommender as a judge scoring candidates on five criteria. Gym Hero passes two of them — right genre (pop) and close energy — even though its mood is "intense" not "happy." The system does not disqualify anyone. It scores everyone and ranks them. Gym Hero is one of only two pop songs in the whole catalog, so it always places near the top for pop users. The recommender does not know that "intense workout pop" and "cheerful happy pop" feel different to a real listener. It only knows both are pop and both are fast. Until the catalog grows, Gym Hero will keep following happy pop users around.
 
 ---
 
