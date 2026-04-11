@@ -31,6 +31,76 @@ You can include a simple diagram or bullet list if helpful.
 
 ---
 
+Real-world recommenders like Spotify and YouTube combine two strategies: collaborative filtering, which spots patterns across millions of users to find your "taste neighborhood," and content-based filtering, which analyzes the audio and metadata of songs themselves. This simulation focuses on the content-based side — it does not know what other users listen to, but it does understand each song's sonic character. The system prioritizes mood and genre as the strongest signals of what a listener wants in the moment, then uses energy and valence as numeric refinements to distinguish between songs that share the same category but feel different in intensity or emotional tone. Every song receives a score up to 10.0, and the top-k highest-scoring songs are returned as recommendations.
+
+### Song Features
+
+Each `Song` object stores the following attributes drawn from `data/songs.csv`:
+
+| Feature | Type | Role in scoring |
+|---|---|---|
+| `genre` | categorical | Stylistic identity — binary match scores +2.5 |
+| `mood` | categorical | Listener intent right now — binary match scores +3.5 |
+| `energy` | float 0–1 | Intensity proximity — up to +2.0 based on closeness to user target |
+| `valence` | float 0–1 | Emotional tone — up to +1.5; separates dark from bright within same mood |
+| `acousticness` | float 0–1 | Production style tiebreaker — up to +0.5 |
+| `tempo_bpm` | float | Stored for context; not used in primary scoring |
+| `danceability` | float 0–1 | Stored for context; not used in primary scoring |
+
+### UserProfile Features
+
+Each `UserProfile` stores the listener's taste preferences:
+
+| Field | Type | Purpose |
+|---|---|---|
+| `favorite_genre` | string | Matched against `song.genre` for a binary score |
+| `favorite_mood` | string | Matched against `song.mood` for a binary score |
+| `target_energy` | float 0–1 | Compared to `song.energy` via proximity: `1 - abs(target - song)` |
+| `target_valence` | float 0–1 | Compared to `song.valence` via proximity scoring |
+| `target_acousticness` | float 0–1 | Compared to `song.acousticness` via proximity scoring |
+
+### Algorithm Recipe
+
+Each song is scored by five rules summed into a single number (max 10.0). Categorical rules are binary. Numeric rules use proximity — the closer the song's value to the user's target, the more points it earns:
+
+```
+score = 3.5   if user.favorite_mood        == song.mood        else 0
+      + 2.5   if user.favorite_genre       == song.genre       else 0
+      + 2.0 × (1 - |user.target_energy      - song.energy|)
+      + 1.5 × (1 - |user.target_valence     - song.valence|)
+      + 0.5 × (1 - |user.target_acousticness - song.acousticness|)
+```
+
+**Why mood (3.5) outweighs genre (2.5):** Mood captures current listener intent. Genre is a long-term identity signal — a rock fan might want something chill at midnight. Getting the mood wrong produces a more jarring mismatch than getting the genre wrong.
+
+**Why energy (2.0) ranks above valence (1.5):** Energy has the widest spread in the catalog (0.22–0.97), making it the most differentiating numeric feature. Valence adds emotional nuance but is a secondary refinement.
+
+### How Songs Are Chosen
+
+After every song in the catalog is scored, the `Recommender` sorts all songs from highest to lowest and returns the top `k` results. Scoring and ranking are two separate steps — every song must be evaluated before any selection is made:
+
+```
+User Preferences ──┐
+                    ├──► Score each song ──► Sort descending ──► Return top K
+data/songs.csv  ──┘
+```
+
+### Expected Biases
+
+- **Genre lock-in:** Genre contributes a binary +2.5, so any song outside the user's favorite genre starts with a significant disadvantage — a perfect-mood blues track still scores lower than a mediocre genre match. This limits cross-genre discovery.
+- **Mood as a hard gate:** With mood at +3.5, a song that misses on mood cannot rank highly regardless of how well it matches everything else. The system has low tolerance for mood variation by design.
+- **No listening history:** The system treats every session as if the user has never heard any song. It cannot learn that a user always skips metal even when it scores well on paper.
+
+---
+
+## Sample Terminal Output
+
+Running `python3 src/main.py` with the default `pop / happy` profile produces:
+
+![Terminal output showing top 5 music recommendations](images/imagelol.png)
+
+---
+
 ## Getting Started
 
 ### Setup
