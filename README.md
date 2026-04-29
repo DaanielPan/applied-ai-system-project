@@ -1,322 +1,325 @@
-# 🎵 Music Recommender Simulation
+# MusicViber 1.0 — Music Recommender Simulation
 
-## Project Summary
+## Original Project Summary
 
-In this project you will build and explain a small music recommender system.
+This project originated in Module 3 as **MusicViber 1.0**, a content-based music recommender that matches songs to a listener's taste profile using a weighted scoring algorithm. The original system represented songs as data objects with features like genre, mood, and energy, then ranked them by how closely they matched a user's stated preferences. It demonstrated how simple rules-based algorithms can produce recommendation-like output while making every decision fully transparent and explainable.
 
-Your goal is to:
-
-- Represent songs and a user "taste profile" as data
-- Design a scoring rule that turns that data into recommendations
-- Evaluate what your system gets right and wrong
-- Reflect on how this mirrors real world AI recommenders
-
-Replace this paragraph with your own summary of what your version does.
+For this submission the system has been extended with a **Reliability and Testing System**: confidence scoring, input validation with logging, an 8-benchmark evaluation suite, and an expanded 18-test pytest suite — all without any external AI API keys.
 
 ---
 
-## How The System Works
+## Demo Walkthrough
 
-Explain your design in plain language.
-
-Some prompts to answer:
-
-- What features does each `Song` use in your system
-  - For example: genre, mood, energy, tempo
-- What information does your `UserProfile` store
-- How does your `Recommender` compute a score for each song
-- How do you choose which songs to recommend
-
-You can include a simple diagram or bullet list if helpful.
+[Watch the full demo on Loom](https://www.loom.com/share/ed68dbca49f8410f9b0ea83b307e5a31) — shows the system running end-to-end with multiple example inputs and AI responses.
 
 ---
 
-Real-world recommenders like Spotify and YouTube combine two strategies: collaborative filtering, which spots patterns across millions of users to find your "taste neighborhood," and content-based filtering, which analyzes the audio and metadata of songs themselves. This simulation focuses on the content-based side — it does not know what other users listen to, but it does understand each song's sonic character. The system prioritizes mood and genre as the strongest signals of what a listener wants in the moment, then uses energy and valence as numeric refinements to distinguish between songs that share the same category but feel different in intensity or emotional tone. Every song receives a score up to 10.0, and the top-k highest-scoring songs are returned as recommendations.
+## Title and Summary
 
-### Song Features
+**MusicViber 1.0** is a deterministic, fully explainable music recommender simulation. Given a user preference profile (genre, mood, energy, emotional tone, production style), it scores every song in a 20-song catalog using a five-rule weighted algorithm, ranks them, and returns the top-k recommendations with a per-rule explanation and a confidence score (0–1) that tells the user how reliable the top pick is.
 
-Each `Song` object stores the following attributes drawn from `data/songs.csv`:
+The system is intentionally simple and transparent — it has no hidden neural layers, no API calls, and no randomness. Its goal is to show how the choice of weights, features, and catalog coverage shapes what a recommender "decides," and to measure that behavior reliably with automated tests.
 
-| Feature | Type | Role in scoring |
+---
+
+## Architecture Overview
+
+![System Architecture Diagram](assets/architecture.png)
+
+### Components
+
+| Component | File | Role |
 |---|---|---|
-| `genre` | categorical | Stylistic identity — binary match scores +2.5 |
-| `mood` | categorical | Listener intent right now — binary match scores +3.5 |
-| `energy` | float 0–1 | Intensity proximity — up to +2.0 based on closeness to user target |
-| `valence` | float 0–1 | Emotional tone — up to +1.5; separates dark from bright within same mood |
-| `acousticness` | float 0–1 | Production style tiebreaker — up to +0.5 |
-| `tempo_bpm` | float | Stored for context; not used in primary scoring |
-| `danceability` | float 0–1 | Stored for context; not used in primary scoring |
-
-### UserProfile Features
-
-Each `UserProfile` stores the listener's taste preferences:
-
-| Field | Type | Purpose |
-|---|---|---|
-| `favorite_genre` | string | Matched against `song.genre` for a binary score |
-| `favorite_mood` | string | Matched against `song.mood` for a binary score |
-| `target_energy` | float 0–1 | Compared to `song.energy` via proximity: `1 - abs(target - song)` |
-| `target_valence` | float 0–1 | Compared to `song.valence` via proximity scoring |
-| `target_acousticness` | float 0–1 | Compared to `song.acousticness` via proximity scoring |
-
-### Algorithm Recipe
-
-Each song is scored by five rules summed into a single number (max 10.0). Categorical rules are binary. Numeric rules use proximity — the closer the song's value to the user's target, the more points it earns:
-
-```
-score = 3.5   if user.favorite_mood        == song.mood        else 0
-      + 2.5   if user.favorite_genre       == song.genre       else 0
-      + 2.0 × (1 - |user.target_energy      - song.energy|)
-      + 1.5 × (1 - |user.target_valence     - song.valence|)
-      + 0.5 × (1 - |user.target_acousticness - song.acousticness|)
-```
-
-**Why mood (3.5) outweighs genre (2.5):** Mood captures current listener intent. Genre is a long-term identity signal — a rock fan might want something chill at midnight. Getting the mood wrong produces a more jarring mismatch than getting the genre wrong.
-
-**Why energy (2.0) ranks above valence (1.5):** Energy has the widest spread in the catalog (0.22–0.97), making it the most differentiating numeric feature. Valence adds emotional nuance but is a secondary refinement.
-
-### How Songs Are Chosen
-
-After every song in the catalog is scored, the `Recommender` sorts all songs from highest to lowest and returns the top `k` results. Scoring and ranking are two separate steps — every song must be evaluated before any selection is made:
-
-```
-User Preferences ──┐
-                    ├──► Score each song ──► Sort descending ──► Return top K
-data/songs.csv  ──┘
-```
-
-### Expected Biases
-
-- **Genre lock-in:** Genre contributes a binary +2.5, so any song outside the user's favorite genre starts with a significant disadvantage — a perfect-mood blues track still scores lower than a mediocre genre match. This limits cross-genre discovery.
-- **Mood as a hard gate:** With mood at +3.5, a song that misses on mood cannot rank highly regardless of how well it matches everything else. The system has low tolerance for mood variation by design.
-- **No listening history:** The system treats every session as if the user has never heard any song. It cannot learn that a user always skips metal even when it scores well on paper.
+| Scoring Engine | `src/recommender.py` | Applies 5 weighted rules to every song |
+| Input Validator | `src/recommender.py` | Checks for missing fields and out-of-range values |
+| Confidence Scorer | `src/recommender.py` | Rates how reliable the #1 recommendation is (0–1) |
+| CLI Runner | `src/main.py` | Displays recommendations with scores and confidence |
+| Benchmark Suite | `src/evaluator.py` | 8 oracle cases with pass/fail reporting |
+| Unit Tests | `tests/test_recommender.py` | 18 pytest assertions covering all components |
 
 ---
 
-## Sample Terminal Output
+## Setup Instructions
 
-Running `python3 src/main.py` with the default `pop / happy` profile produces:
+### 1. Clone or download the project
 
-![Terminal output showing top 5 music recommendations](images/imagelol.png)
+```bash
+git clone <repo-url>
+cd applied-ai-system-project
+```
 
-### Stress Test — All Profiles
+### 2. Create a virtual environment (recommended)
 
-![Profile 1 - High-Energy Pop](images/1.png)
+```bash
+python3 -m venv .venv
+source .venv/bin/activate      # macOS / Linux
+.venv\Scripts\activate         # Windows
+```
 
-![Profile 2 - Chill Lofi](images/2.png)
-
-![Profile 3 - Deep Intense Rock](images/3.png)
-
-![Profile 4 - Adversarial: High Energy + Sad Mood](images/4.png)
-
-![Profile 5 - Adversarial: Impossible Genre](images/5.png)
-
-![Profile 6 - Adversarial: Dead-Center Neutral](images/6.png)
-
-![Profile 7 - Additional Output](images/7.png)
-
----
-
-## Getting Started
-
-### Setup
-
-1. Create a virtual environment (optional but recommended):
-
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate      # Mac or Linux
-   .venv\Scripts\activate         # Windows
-
-2. Install dependencies
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-3. Run the app:
+No API keys are required. All dependencies are standard Python packages.
+
+### 4. Run the recommender
 
 ```bash
 python -m src.main
 ```
 
-### Running Tests
-
-Run the starter tests with:
+### 5. Run the reliability evaluation
 
 ```bash
-pytest
+python -m src.evaluator
 ```
 
-You can add more tests in `tests/test_recommender.py`.
+### 6. Run the unit tests
+
+```bash
+python3 -m pytest tests/ -v
+```
 
 ---
 
-## Experiments You Tried
+## Sample Interactions
 
-Use this section to document the experiments you ran. For example:
+### Interaction 1 — High-Energy Pop (clear match)
 
-- What happened when you changed the weight on genre from 2.0 to 0.5
-- What happened when you added tempo or valence to the score
-- How did your system behave for different types of users
+**Input profile:** `genre=pop, mood=happy, energy=0.90, valence=0.85, acousticness=0.10`
 
-**Weight shift experiment:** Energy doubled (2.0 → 4.0), genre halved (2.5 → 1.25). Metal and pop songs began appearing inside rock and blues profiles because close energy values could compensate for the weaker genre filter. Rankings became less musically coherent. Original weights restored. Conclusion: genre acts as a necessary stylistic fence — weakening it opens the wrong doors.
+```
+  PROFILE: High-Energy Pop
+  Confidence Score: 0.660  (high)
 
-**Impossible genre test:** Setting `favorite_genre` to "bossa nova" (not in the catalog) showed the system never warns the user their genre preference was silently ignored. Mood match still works, but the user gets jazz with no explanation.
+  #1  Sunrise City  —  Neon Echo
+       Score : 10.49 / 10.75  [##########]
+       Genre : pop   Mood : happy   Energy : 0.82
+         • mood match: 'happy' (+3.5)
+         • genre match: 'pop' (+1.25)
+         • energy proximity: 0.82 vs target 0.9 (+3.68)
+         • valence proximity: 0.84 vs target 0.85 (+1.49)
+         • acousticness proximity: 0.18 vs target 0.1 (+0.46)
 
-**Adversarial conflict test:** Pairing `mood: sad` with `energy: 0.92` produced a quiet folk song as the top recommendation. The system cannot detect that the user's own preferences contradict each other.
+  #2  Gym Hero  —  Max Pulse
+       Score : 7.00 / 10.75  [#######]
+       Genre : pop   Mood : intense   Energy : 0.93
+```
 
----
-
-## Profile Comparison Reflections
-
-**High-Energy Pop vs Chill Lofi**
-These two profiles live at opposite ends of the catalog. Pop surfaces bright, fast, produced tracks; lofi gravitates toward quiet, acoustic, slow music. Both profiles find a clear #1 and #2 with high scores because the catalog has two solid representatives for each vibe. The system works best when multiple songs share the same genre and mood.
-
-**Chill Lofi vs Deep Intense Rock**
-The lofi profile is well served by the catalog — three songs match "chill" mood and ambient sneaks in at #3 reasonably. For rock/intense, Storm Runner wins at 9.89 but the drop to #3 is a cliff (3.62). Only one song is both rock and intense, so the system has nothing to compete with it. Catalog coverage matters more than weight tuning.
-
-**Deep Intense Rock vs Conflict (High Energy + Sad)**
-Both target high energy but opposite moods. Rock gives a clean result. The conflict profile breaks — Empty Porch Swing wins with energy 0.30 because mood is worth 3.5 points and energy cannot fight it. The system assumes mood and energy are compatible. When they contradict, mood wins and the contradiction is invisible.
-
-**Impossible Genre vs Dead-Center Neutral**
-Both end up recommending Coffee Shop Stories at #1 for different reasons. One has no genre match at all; the other matches on both mood and genre. The shared outcome reveals a catalog monopoly — one jazz/relaxed song captures every relaxed-leaning profile regardless of what the user actually asked for.
-
-**Why does Gym Hero keep showing up for Happy Pop users?**
-Think of the recommender as a judge scoring candidates on five criteria. Gym Hero passes two of them — right genre (pop) and close energy — even though its mood is "intense" not "happy." The system does not disqualify anyone. It scores everyone and ranks them. Gym Hero is one of only two pop songs in the whole catalog, so it always places near the top for pop users. The recommender does not know that "intense workout pop" and "cheerful happy pop" feel different to a real listener. It only knows both are pop and both are fast. Until the catalog grows, Gym Hero will keep following happy pop users around.
+**Observation:** Sunrise City dominates with a 3.49-point gap over Gym Hero. High confidence (0.660) because there is a clear #1 and the margin is large.
 
 ---
 
-## Limitations and Risks
+### Interaction 2 — Adversarial: High Energy + Sad Mood
 
-Summarize some limitations of your recommender.
+**Input profile:** `genre=blues, mood=sad, energy=0.92, valence=0.20, acousticness=0.50`
 
-Examples:
+```
+  PROFILE: Conflict: High Energy + Sad Mood
+  Confidence Score: 0.410  (low)
 
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
+  #1  Empty Porch Swing  —  Mae Birch
+       Score : 6.62 / 10.75  [######]
+       Genre : folk   Mood : sad   Energy : 0.30
+         • mood match: 'sad' (+3.5)
+         • genre mismatch: 'folk' vs 'blues' (+0.0)
+         • energy proximity: 0.30 vs target 0.92 (+1.52)
+         • valence proximity: 0.33 vs target 0.2 (+1.305)
+         • acousticness proximity: 0.91 vs target 0.5 (+0.295)
+```
 
-You will go deeper on this in your model card.
-
----
-
-## Reflection
-
-Read and complete `model_card.md`:
-
-[**Model Card**](model_card.md)
-
-Write 1 to 2 paragraphs here about what you learned:
-
-- about how recommenders turn data into predictions
-- about where bias or unfairness could show up in systems like this
-
+**Observation:** A quiet folk song (energy=0.30) beats all high-energy tracks because mood (3.5 pts) overrides the energy mismatch. The low confidence score (0.410) correctly flags that this recommendation is uncertain — the system is doing its best with contradictory inputs. The user asked for high energy and sad mood, which rarely coexist in this catalog.
 
 ---
 
-## 7. `model_card_template.md`
+### Interaction 3 — Reliability Evaluation Report
 
-Combines reflection and model card framing from the Module 3 guidance. :contentReference[oaicite:2]{index=2}  
+```bash
+python -m src.evaluator
+```
 
-```markdown
-# 🎧 Model Card - Music Recommender Simulation
+```
+======================================================================
+  MUSICVIBER 1.0 — RELIABILITY EVALUATION REPORT
+======================================================================
+  Catalog : 20 songs
+  Tests   : 8  |  Passed: 8  |  Failed: 0
+  Mean Confidence Score : 0.609
+======================================================================
 
-## 1. Model Name
+  [PASS]  B1: Perfect Pop Match
+         Top : 'Sunrise City' (pop, happy)   Score: 10.75/10.75   Confidence: 0.660
 
-Give your recommender a name, for example:
+  [PASS]  B7: High Confidence — Unique Perfect Match
+         Top : 'Iron Cathedral' (metal, angry)   Score: 10.75/10.75   Confidence: 0.801
 
-> VibeFinder 1.0
-
----
-
-## 2. Intended Use
-
-- What is this system trying to do
-- Who is it for
-
-Example:
-
-> This model suggests 3 to 5 songs from a small catalog based on a user's preferred genre, mood, and energy level. It is for classroom exploration only, not for real users.
-
----
-
-## 3. How It Works (Short Explanation)
-
-Describe your scoring logic in plain language.
-
-- What features of each song does it consider
-- What information about the user does it use
-- How does it turn those into a number
-
-Try to avoid code in this section, treat it like an explanation to a non programmer.
+  [PASS]  B8: Low Confidence — No Genre or Mood Match
+         Top : 'Midnight Coding' (lofi, chill)   Score: 5.48/10.75   Confidence: 0.307
+======================================================================
+  RESULT : 8/8 benchmarks passed  |  mean confidence = 0.609
+```
 
 ---
 
-## 4. Data
+## Design Decisions
 
-Describe your dataset.
+### Why Reliability / Testing System?
 
-- How many songs are in `data/songs.csv`
-- Did you add or remove any songs
-- What kinds of genres or moods are represented
-- Whose taste does this data mostly reflect
+I chose this AI feature because the hardest part of building a recommender is not the algorithm — it is proving that the algorithm does what you think it does. A confidence score makes the system honest: instead of always presenting a recommendation as if it is certain, it tells the user and developer how much to trust the top result.
 
----
+### Scoring Algorithm
 
-## 5. Strengths
+```
+score = 3.5   if mood matches        else 0
+      + 1.25  if genre matches       else 0
+      + 4.0 × (1 - |target_energy      - song.energy|)
+      + 1.5 × (1 - |target_valence     - song.valence|)
+      + 0.5 × (1 - |target_acousticness - song.acousticness|)
+```
 
-Where does your recommender work well
+Maximum possible score: **10.75**
 
-You can think about:
-- Situations where the top results "felt right"
-- Particular user profiles it served well
-- Simplicity or transparency benefits
+**Why mood (3.5) outweighs genre (1.25):** Mood captures the listener's intent right now. Getting mood wrong produces the most jarring mismatch. Genre is a long-term identity signal — a rock fan might want something chill at midnight.
 
----
+**Why energy (4.0) is the strongest numeric signal:** Energy has the widest spread in the catalog (0.22–0.97), making it the most differentiating numeric feature. Doubling it from the original 2.0 exposed cross-genre intrusion in experiments (metal songs appearing in rock profiles), which confirmed that genre needs to remain a meaningful filter.
 
-## 6. Limitations and Bias
+**Why genre was halved from the original 2.5:** The original 2.5 genre weight created too strong a lock-in — a near-perfect-energy song in a slightly wrong genre could never compete. Halving it to 1.25 allows numeric features to differentiate within a genre group without breaking genre filtering entirely.
 
-Where does your recommender struggle
+### Confidence Score Formula
 
-Some prompts:
-- Does it ignore some genres or moods
-- Does it treat all users as if they have the same taste shape
-- Is it biased toward high energy or one genre by default
-- How could this be unfair if used in a real product
+```
+confidence = 0.6 × (top_score / MAX_SCORE)      # quality
+           + 0.4 × ((top - second) / MAX_SCORE)  # separation
+```
 
----
+Quality (60%) rewards a genuinely high-scoring top pick. Separation (40%) rewards a clear gap over the runner-up. A score of 10.75 with a 5-point gap returns ~0.80; a score of 5.5 in a cluster of similar songs returns ~0.31. The confidence label is shown in the CLI output (high ≥ 0.7, medium ≥ 0.5, low < 0.5).
 
-## 7. Evaluation
+### Trade-offs
 
-How did you check your system
-
-Examples:
-- You tried multiple user profiles and wrote down whether the results matched your expectations
-- You compared your simulation to what a real app like Spotify or YouTube tends to recommend
-- You wrote tests for your scoring logic
-
-You do not need a numeric metric, but if you used one, explain what it measures.
+| Decision | Benefit | Cost |
+|---|---|---|
+| Binary categorical scoring | Transparent, fast to explain | No partial credit for close genres ("indie rock" ≠ "rock") |
+| Mood as hard gate (3.5 pts) | Captures listener intent | Cannot serve contradictory profiles (sad + high energy) |
+| Static weights | Reproducible and testable | Cannot learn from listening history |
+| No API keys | Fully self-contained, no cost | No language understanding, no lyrics analysis |
 
 ---
 
-## 8. Future Work
+## Reliability and Evaluation
 
-If you had more time, how would you improve this recommender
+**18 out of 18 unit tests passed; 8 out of 8 benchmarks passed.** The system struggled most when user preferences contradicted each other — a sad mood combined with high energy produced a low confidence score (0.410) and a recommendation that matched neither intent. When no genre or mood existed in the catalog the system still returned results, but confidence dropped to 0.307, correctly signaling a near-random pick. Confidence scores averaged 0.609 across all 8 benchmarks. Accuracy on edge cases improved after adding input validation rules and the two-component confidence formula, which exposed cases where the system was guessing rather than matching.
 
-Examples:
+### Unit Tests (`tests/test_recommender.py`)
 
-- Add support for multiple users and "group vibe" recommendations
-- Balance diversity of songs instead of always picking the closest match
-- Use more features, like tempo ranges or lyric themes
+**18 tests, 18 passed.**
+
+| Category | Tests | Coverage |
+|---|---|---|
+| OOP Recommender | 2 | Sorting correctness, explanation non-empty |
+| Score calculation | 5 | Perfect match = MAX_SCORE, categorical deltas, reason count |
+| Confidence scoring | 5 | Perfect confidence=1, high margin, clustered low, edge cases |
+| Input validation | 4 | Valid input, missing field, out-of-range, negative value |
+| Adversarial edge cases | 2 | Mood beats energy, impossible genre graceful fallback |
+
+### Benchmark Suite (`src/evaluator.py`)
+
+**8 benchmarks, 8 passed.** Mean confidence: 0.609.
+
+| Benchmark | Result | Confidence | Finding |
+|---|---|---|---|
+| B1: Perfect Pop Match | PASS | 0.660 | Exact match scores 10.75 |
+| B2: Chill Lofi Match | PASS | 0.616 | Small margin over Library Rain (0.41 pts) |
+| B3: Rock Intense Match | PASS | 0.657 | Storm Runner dominates, single song for the genre |
+| B4: Jazz Relaxed Monopoly | PASS | 0.786 | Coffee Shop Stories captures every relaxed profile |
+| B5: Impossible Genre Fallback | PASS | 0.636 | Degrades gracefully; silent failure is the risk |
+| B6: Adversarial Mood Beats Energy | PASS | 0.410 | Low confidence correctly flags the contradiction |
+| B7: High Confidence Unique Match | PASS | 0.801 | Highest confidence in suite |
+| B8: Low Confidence No Match | PASS | 0.307 | Correctly identifies near-random recommendation |
+
+**What worked:** The confidence score correctly distinguished high-certainty cases (B7: 0.801) from low-certainty ones (B8: 0.307, B6: 0.410). The validation guardrails caught missing fields and out-of-range values in all 4 validation tests. The system degraded gracefully in every edge case — no crashes, no silent zero-result lists.
+
+**What did not work:** The adversarial contradiction profile (B6) technically passes — the system correctly predicts mood wins — but the recommendation is arguably wrong from the user's perspective. The system has no way to warn the user that their preferences contradict each other. This is a fundamental limitation, not a bug.
+
+### Guardrail in Action
+
+`validate_user_prefs()` is called inside `recommend_songs()` before any scoring begins. When bad input is detected it logs a `WARNING` and continues with best-effort scoring rather than crashing. Enable warnings to see them:
+
+```python
+import logging
+logging.basicConfig(level=logging.WARNING)
+
+from src.recommender import recommend_songs, load_songs
+
+songs = load_songs("data/songs.csv")
+
+# Missing field: 'favorite_mood' not provided
+bad_prefs = {
+    "favorite_genre": "pop",
+    # "favorite_mood": missing
+    "target_energy": 1.8,        # out of range [0.0, 1.0]
+    "target_valence": 0.5,
+    "target_acousticness": 0.2,
+}
+results = recommend_songs(bad_prefs, songs, k=3)
+```
+
+Output:
+```
+WARNING [src.recommender] user prefs: missing required field 'favorite_mood'
+WARNING [src.recommender] user prefs: 'target_energy' value 1.8 is outside valid range [0.0, 1.0]
+```
+
+The system still returns 3 results so the user is not left with a crash, but the log makes the bad input visible to a developer monitoring output. The unit tests in `tests/test_recommender.py` verify that each type of invalid input (`missing field`, `> 1.0`, `< 0.0`) triggers the correct warning string.
 
 ---
 
-## 9. Personal Reflection
+## Reflection and Ethics
 
-A few sentences about what you learned:
+### What are the limitations or biases in your system?
 
-- What surprised you about how your system behaved
-- How did building this change how you think about real music recommenders
-- Where do you think human judgment still matters, even if the model seems "smart"
+1. **Mood dominance:** Mood (3.5 pts) is so heavy that it acts as a hard gate. A perfectly energetic song cannot beat a quiet folk song if the mood label matches. Users who give contradictory inputs (sad mood + high energy) get a confident-looking result that satisfies neither requirement.
 
+2. **Catalog monopolies:** 13 of 17 genres have only one song. Any user requesting "country," "reggae," or "classical" gets one option regardless of their other preferences. The recommendation is not a choice — it is a lookup.
+
+3. **Genre lock-in:** Even at 1.25, genre mismatch puts a song 1.25 points behind. On a 10.75-point scale with clustered numeric scores, that gap often decides the ranking. Cross-genre discovery is limited.
+
+4. **No listening history:** Every session starts fresh. The system cannot learn that a user always skips metal or replays lofi. The same profile always produces the same output.
+
+5. **Manual feature values:** All energy, valence, and acousticness values were assigned by hand, not measured from audio. The numbers reflect intuition, not analysis.
+
+### Could your AI be misused, and how would you prevent that?
+
+At this scale, misuse is limited. However, if deployed at production scale:
+
+- **Amplifying bias:** A production version trained on historical listening data could reinforce mainstream taste and suppress niche genres, reducing musical diversity for non-mainstream listeners.
+- **Emotional manipulation:** A mood-targeted recommender with enough songs could keep a listener in a negative emotional state by continuously serving sad content once the mood label is set.
+- **Preventing:** Adding diversity injection (intentionally including non-top-scored songs), mood contradiction warnings, and usage transparency would reduce these risks.
+
+### What surprised you while testing your AI's reliability?
+
+The confidence score turned out to be more useful than expected. I assumed the system would always sound confident — it always returns a #1 with a number and a reason list. What the confidence score revealed is that B8 (no genre or mood match) produces a nearly random recommendation. The score (0.307) matches intuition: the system is not recommending anything meaningful, it is picking the "least wrong" option from a field of equally poor candidates. Without the confidence score, a user would never know.
+
+The other surprise was B2 (Chill Lofi). Library Rain and Midnight Coding score 10.75 and 10.34 — only a 0.41-point gap. The confidence score (0.616) is noticeably lower than B4 (0.786, Jazz Relaxed monopoly), correctly reflecting that the chill lofi catalog is more competitive than the jazz catalog.
+
+### Future Improvements
+
+1. **Expand the catalog** to at least 5 songs per genre so the ranking has real competition. Right now most genres have one song, making the system act like a lookup table rather than a recommender.
+2. **Contradiction detection** — warn the user before scoring runs if their mood and energy targets are statistically inconsistent (e.g., `mood=sad` + `energy > 0.85`), rather than silently picking a winner.
+3. **Soft genre matching** — award partial points for acoustically adjacent genres (rock/metal, lofi/ambient/jazz) so cross-genre discovery is possible without ignoring genre entirely.
+4. **Listening history** — track which songs a user has skipped or replayed and adjust the per-session weights accordingly, turning the static recommender into an adaptive one.
+
+### Describe your collaboration with AI during this project
+
+AI (Claude) was used throughout development for algorithm design, formula derivation, test case generation, and debugging. The workflow was: describe a design decision in plain language → ask for an implementation → run the code → verify the output against manual calculations → correct or accept. AI handled boilerplate (CSV parsing, logging setup, pytest fixture structure) quickly; the critical decisions (weight ratios, confidence formula shape, benchmark thresholds) always required manual verification.
+
+**Helpful suggestion:** When implementing the confidence formula, Claude suggested combining quality (absolute score) with separation (gap over runner-up) rather than using only the absolute score. This was the right call — a score of 10.75 with a 0.1-point gap over #2 should not have the same confidence as one with a 5-point gap, even though the raw scores are identical. The two-component formula captures this distinction.
+
+**Flawed suggestion:** Claude initially proposed using `expect_min_confidence: 0.7` for the Rock Intense benchmark (B3). After running the numbers, Storm Runner scores 10.58 and Gym Hero (next best at mood-match) scores 8.80 — a 1.78-point gap — yielding confidence of 0.658, just below 0.7. The threshold was too high and would have produced a false failure on a correctly functioning test. The actual confidence calculation had to be verified by hand before setting the threshold. This is a good example of why AI suggestions for numerical thresholds always need to be checked against real data.
+
+---
+
+## What This Project Says About Me as an AI Engineer
+
+I care more about understanding a system than about making it look impressive. When I built the adversarial test profiles — the contradictory sad-mood-plus-high-energy case, the impossible genre, the dead-center neutral — I was not trying to break my own project. I was trying to find where the logic I trusted would quietly fail a real user without telling them. That instinct, to look for the invisible failure before someone else finds it, is what I think matters most in AI engineering. A recommender that always returns confident-sounding output is not a reliable recommender — it is a system that hides what it does not know. Adding the confidence score was a deliberate choice to make uncertainty visible rather than paper over it. I also learned that the gap between "the algorithm is correct" and "the algorithm is useful" is where most of the real design work lives. The weights, the catalog coverage, the choice to warn on bad input instead of crash — none of that is in the math. It is judgment, and judgment improves by testing hard cases on purpose. This project taught me to treat every edge case as a question the system is trying to answer about its own limits.
