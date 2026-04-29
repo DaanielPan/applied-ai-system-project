@@ -1,16 +1,21 @@
 """
-Command line runner for the Music Recommender Simulation.
+CLI runner for MusicViber 1.0 — Music Recommender Simulation.
 
-This file helps you quickly run and test your recommender.
-
-You will implement the functions in recommender.py:
-- load_songs
-- score_song
-- recommend_songs
+Run from the project root:
+    python -m src.main
 """
 
-from recommender import load_songs, recommend_songs
+import logging
+from pathlib import Path
 
+from .recommender import load_songs, recommend_songs, compute_confidence
+
+logging.basicConfig(
+    level=logging.WARNING,
+    format="%(levelname)s [%(name)s] %(message)s",
+)
+
+DATA_PATH = Path(__file__).parent.parent / "data" / "songs.csv"
 
 PROFILES = {
     "High-Energy Pop": {
@@ -34,10 +39,8 @@ PROFILES = {
         "target_valence":      0.45,
         "target_acousticness": 0.10,
     },
-    # ── Adversarial / edge-case profiles ────────────────────────────────────
+    # ── Adversarial / edge-case profiles ──────────────────────────────────────
     "Conflict: High Energy + Sad Mood": {
-        # energy says workout, mood says heartbreak — tests whether numeric
-        # features can rescue a mood mismatch
         "favorite_genre":      "blues",
         "favorite_mood":       "sad",
         "target_energy":       0.92,
@@ -45,7 +48,6 @@ PROFILES = {
         "target_acousticness": 0.50,
     },
     "Impossible Genre": {
-        # genre that does not exist in the catalog — every song gets 0 genre pts
         "favorite_genre":      "bossa nova",
         "favorite_mood":       "relaxed",
         "target_energy":       0.40,
@@ -53,8 +55,6 @@ PROFILES = {
         "target_acousticness": 0.70,
     },
     "Dead-Center Neutral": {
-        # all numeric targets at 0.5 — tests whether categorical matches
-        # still dominate when numbers are maximally ambiguous
         "favorite_genre":      "jazz",
         "favorite_mood":       "relaxed",
         "target_energy":       0.50,
@@ -65,32 +65,36 @@ PROFILES = {
 
 
 def run_profile(label: str, user_prefs: dict, songs: list) -> None:
-    """Runs the recommender for one profile and prints formatted results."""
-    recommendations = recommend_songs(user_prefs, songs, k=5)
+    all_results  = recommend_songs(user_prefs, songs, k=len(songs))
+    top5         = all_results[:5]
+    all_scores   = [r[1] for r in all_results]
+    confidence   = compute_confidence(all_scores)
 
-    print("\n" + "=" * 60)
+    print("\n" + "=" * 62)
     print(f"  PROFILE: {label}")
-    print("=" * 60)
+    print("=" * 62)
     print(f"  genre={user_prefs['favorite_genre']!r}  "
           f"mood={user_prefs['favorite_mood']!r}  "
           f"energy={user_prefs['target_energy']}")
-    print("=" * 60)
+    print(f"  Confidence Score: {confidence:.3f}  "
+          f"({'high' if confidence >= 0.7 else 'medium' if confidence >= 0.5 else 'low'})")
+    print("=" * 62)
 
-    for rank, (song, score, explanation) in enumerate(recommendations, start=1):
+    for rank, (song, score, explanation) in enumerate(top5, start=1):
         bar = "#" * int(score)
         print(f"\n  #{rank}  {song['title']}  —  {song['artist']}")
-        print(f"       Score : {score:.2f} / 10.00  [{bar}]")
+        print(f"       Score : {score:.2f} / 10.75  [{bar}]")
         print(f"       Genre : {song['genre']}   Mood : {song['mood']}"
               f"   Energy : {song['energy']}")
         print("       Reasons:")
         for reason in explanation.split(" | "):
             print(f"         • {reason}")
 
-    print("\n" + "=" * 60 + "\n")
+    print("\n" + "=" * 62 + "\n")
 
 
 def main() -> None:
-    songs = load_songs("data/songs.csv")
+    songs = load_songs(str(DATA_PATH))
     for label, prefs in PROFILES.items():
         run_profile(label, prefs, songs)
 
